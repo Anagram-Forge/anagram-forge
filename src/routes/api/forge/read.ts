@@ -24,7 +24,7 @@ import {
 } from "@/lib/read-store";
 import { envGet } from "@/lib/turnstile";
 
-const MODEL_FALLBACK = "grok-4-1-fast-non-reasoning";
+const MODEL = "grok-4.7";
 
 function cookieOf(request: Request): string | null {
   const raw = request.headers.get("cookie") || "";
@@ -65,6 +65,7 @@ async function complete(
     body: JSON.stringify({
       model,
       temperature: 0.2,
+      reasoning_effort: "low",
       max_tokens: max,
       messages: [
         { role: "system", content: system },
@@ -172,7 +173,7 @@ export const Route = createFileRoute("/api/forge/read")({
         if (!apiKey) {
           return Response.json({ ok: false, reason: "Temper isn’t connected yet." }, { status: 503 });
         }
-        const model = (await envGet("XAI_MODEL")) || MODEL_FALLBACK;
+        const model = MODEL;
         const question = String(body.question || "").replace(/\s+/g, " ").trim().slice(0, 240);
 
         if (question) {
@@ -200,7 +201,7 @@ export const Route = createFileRoute("/api/forge/read")({
                 .filter((item): item is { q: string; a: string } => !!item)
                 .slice(-4)
             : [];
-          const cacheKey = await digest({ source: source.toLowerCase(), about, notes, lines, earlier, question });
+          const cacheKey = await digest({ source: source.toLowerCase(), about, notes, lines, earlier, question, model });
           const cached = await cachedFollow(cacheKey);
           if (cached) {
             const room = (await isAdminHandle(user.handle)) ? { unlimited: true as const } : { left: await readsLeft(user.handle) };
@@ -223,7 +224,7 @@ export const Route = createFileRoute("/api/forge/read")({
             await failRead();
             const msg = err instanceof Error ? err.message : "";
             const reason = /model/i.test(msg)
-              ? "That model name was refused. Set XAI_MODEL on the project."
+              ? "That model name was refused."
               : "Temper didn’t come back.";
             return Response.json({ ok: false, reason }, { status: 502 });
           }
@@ -233,7 +234,7 @@ export const Route = createFileRoute("/api/forge/read")({
           return Response.json({ ok: false, reason: "Nothing to read yet." }, { status: 400 });
         }
 
-        const cacheKey = await digest({ source: source.toLowerCase(), kept, lines, about, take: 2 });
+        const cacheKey = await digest({ source: source.toLowerCase(), kept, lines, about, model });
         const cached = await cachedReading(cacheKey);
         if (cached) {
           return Response.json({
@@ -286,7 +287,7 @@ export const Route = createFileRoute("/api/forge/read")({
           await failRead();
           const msg = err instanceof Error ? err.message : "";
           const reason = /model/i.test(msg)
-            ? "That model name was refused. Set XAI_MODEL on the project."
+            ? "That model name was refused."
             : "Temper didn’t come back.";
           return Response.json({ ok: false, reason }, { status: 502 });
         }
