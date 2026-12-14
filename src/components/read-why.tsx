@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
-type Note = { line: string; why: string };
+type Note = { line: string; why: string; kind?: "evidence" | "theory" | "wildcard" };
 type Turn = { q: string; a: string };
 
 const COST =
@@ -186,8 +186,19 @@ export function ReadWhy({
               {notes.length === 0 ? (
                 <p className="mt-4 text-sm text-muted">Nothing here clearly speaks to the phrase.</p>
               ) : (
-                <p className="mt-4 text-sm text-muted">The closest lines are marked below.</p>
+                <ul className="mt-5 space-y-4">
+                  {notes.map((note) => (
+                    <li key={`${note.kind}-${note.line}`}>
+                      <p className="text-xs font-medium uppercase tracking-wide text-subtle">{note.kind}</p>
+                      <p className="mt-1 font-display text-lg text-fg">{note.line}</p>
+                      <p className="mt-1 text-sm leading-snug text-muted">{note.why}</p>
+                    </li>
+                  ))}
+                </ul>
               )}
+              {notes.length > 0 ? (
+                <p className="mt-4 text-sm text-muted">Those lines are pulled up below. The rest stay by how well they read.</p>
+              ) : null}
               {thread.map((turn, i) => (
                 <div key={`${i}-${turn.q}`} className="mt-4">
                   <p className="text-sm text-fg">{turn.q}</p>

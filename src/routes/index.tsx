@@ -141,7 +141,7 @@ function Home() {
   const [tileOrder, setTileOrder] = useState<number[] | null>(null);
   const [handle, setHandle] = useState<string | null | undefined>(undefined);
   const [readingOrder, setReadingOrder] = useState<string[]>([]);
-  const [readingNotes, setReadingNotes] = useState<{ line: string; why: string }[]>([]);
+  const [readingNotes, setReadingNotes] = useState<{ line: string; why: string; kind?: string }[]>([]);
   const [held, setHeld] = useState<string[]>([]);
   const [heldOpen, setHeldOpen] = useState(false);
 
@@ -1492,7 +1492,7 @@ function ReadingSpread({
 }: {
   hits: PhraseHit[];
   order: string[];
-  notes: { line: string; why: string }[];
+  notes: { line: string; why: string; kind?: string }[];
   source: string;
   kept: string[];
   held: string[];
@@ -1501,7 +1501,13 @@ function ReadingSpread({
   onCopy: (words: string[]) => void;
   onPick: (words: string[]) => void;
 }) {
-  const why = new Map(notes.map((note) => [note.line.toLowerCase(), note.why]));
+  const why = new Map(
+    notes.map((note) => {
+      const label =
+        note.kind === "evidence" ? "Evidence" : note.kind === "theory" ? "Theory" : note.kind === "wildcard" ? "Wildcard" : "";
+      return [note.line.toLowerCase(), label ? `${label}. ${note.why}` : note.why] as const;
+    }),
+  );
   const heldHits = hits.filter((hit) => held.includes(hit.words.join(" ").toLowerCase()));
   const open = hits.filter((hit) => !held.includes(hit.words.join(" ").toLowerCase()));
   const rank = new Map(order.map((line, i) => [line.toLowerCase(), i]));

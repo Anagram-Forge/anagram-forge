@@ -1,10 +1,12 @@
-export type ReadNote = { line: string; why: string };
+export type TakeKind = "evidence" | "theory" | "wildcard";
+export type ReadNote = { line: string; why: string; kind?: TakeKind };
 export type Reading = { context: string; notes: ReadNote[]; order: string[] };
 
 const MAX_NOTES = 3;
-const MAX_WHY = 240;
+const MAX_WHY = 280;
 const MAX_CONTEXT = 240;
 const MAX_ORDER = 80;
+const KINDS: TakeKind[] = ["evidence", "theory", "wildcard"];
 
 export function readMessages(input: {
   source: string;
@@ -19,24 +21,23 @@ export function readMessages(input: {
       : input.origins.map((o) => `${o.word}: ${o.origin}`).join("\n");
   return {
     system: [
-      "You judge whether a perfect anagram says something true about the source phrase.",
-      "Reply with JSON only: {\"context\":\"...\",\"notes\":[{\"line\":\"...\",\"why\":\"...\"}],\"order\":[\"...\"]}",
+      "You sort perfect anagrams into three takes on the subject: a reported fact, a contested theory, and a wildcard.",
+      "Reply with JSON only: {\"context\":\"...\",\"notes\":[{\"line\":\"...\",\"kind\":\"evidence|theory|wildcard\",\"why\":\"...\"}],\"order\":[\"...\"]}",
       "Rules:",
-      "- Use at most 3 notes, the strongest three, most relevant first. Fewer if fewer fit.",
-      "- The first entries of order are those notes, in the same order.",
-      "- order lists every candidate with a real tie to the reader note, most relevant first. Copy each line exactly. Omit lines with no tie. At most 80.",
-      "- If the reader wrote no note, order must be an empty array.",
-      "- The line must be copied exactly from the candidate list.",
-      "- Do not invent history or etymology. Use an origin only if it is written in the notes.",
-      "- If the reader wrote a note, context is one sentence that stays inside that note. Do not add a date, place, or fact that the note does not contain.",
-      "- If the reader wrote no note, context must be an empty string. Do not supply a biography.",
-      "- If a connection is only a coincidence, skip it, or say the link is thin.",
-      "- One sentence on why, plain words, no preamble.",
+      "- At most one note of each kind. Omit a kind rather than force it.",
+      "- evidence: a fact a careful reader could check in reporting. Name the fact and why this line bears on it. If you are not confident it was reported, omit evidence. Never put a rumor, a theory, or a guess here.",
+      "- theory: a contested or conspiratorial claim people actually argue. The sentence must say it is contested.",
+      "- wildcard: a third connection that is clever or eerie. The sentence must say it is a stretch. Not offered as fact.",
+      "- The why names that connection. Do not say the line rearranges the source, uses the same letters, or matches the note. Every candidate already does.",
+      "- Copy each line exactly from the candidate list.",
+      "- order starts with the notes you kept, evidence then theory then wildcard, then other candidates with a real tie to the subject, most relevant first. At most 80. If the reader wrote no note, order is an empty array.",
+      "- context is one sentence naming what this is about. No new factual claim in context. The claims live in the notes.",
+      "- One sentence each. Plain words.",
     ].join("\n"),
     user: [
       `Source: ${input.source}`,
       input.kept.length ? `Kept words: ${input.kept.join(", ")}` : "Kept words: none",
-      input.about ? `Reader note: ${input.about}` : "Reader note: none",
+      input.about ? `Reader note: ${input.about}` : "Reader note: none. Judge the source phrase itself.",
       "",
       "Origins:",
       origins,
@@ -58,7 +59,7 @@ export function followMessages(input: {
   const chosen =
     input.notes.length === 0
       ? "No lines were marked."
-      : input.notes.map((n) => `${n.line} — ${n.why}`).join("\n");
+      : input.notes.map((n) => `${n.kind ? `${n.kind}: ` : ""}${n.line} — ${n.why}`).join("\n");
   const earlier =
     input.earlier.length === 0
       ? ""
@@ -68,8 +69,7 @@ export function followMessages(input: {
       "You are answering a follow-up about one anagram reading.",
       "Reply with JSON only: {\"reply\":\"...\"}",
       "Any candidate line is in bounds, including ones you did not mark.",
-      "If they name a candidate, say why it fits the reader note or why it does not. Word order does not matter.",
-      "Do not invent history. Do not add a date, place, or fact that is not in the reader note.",
+      "If you state a fact, say it is reported. If you state a contested claim, say it is contested. If you are guessing, say it is a stretch. Do not present a theory as reported fact.",
       "One or two sentences. If the question is not about this phrase, the note, or these candidates, reply is exactly: That sits outside this phrase.",
     ].join("\n"),
     user: [
@@ -107,22 +107,28 @@ export function parseReading(raw: string, allowed: string[]): Reading {
     if (!item || typeof item !== "object") continue;
     const line = String((item as { line?: unknown }).line || "").replace(/\s+/g, " ").trim();
     const why = String((item as { why?: unknown }).why || "").replace(/\s+/g, " ").trim();
+    const kind = String((item as { kind?: unknown }).kind || "").toLowerCase();
     const key = line.toLowerCase();
     if (!ok.has(key) || !why || seen.has(key)) continue;
+    if (!KINDS.includes(kind as TakeKind)) continue;
+    if (out.some((note) => note.kind === kind)) continue;
     seen.add(key);
-    out.push({ line, why: why.slice(0, MAX_WHY) });
+    out.push({ line, why: why.slice(0, MAX_WHY), kind: kind as TakeKind });
     if (out.length >= MAX_NOTES) break;
   }
+  out.sort((a, b) => KINDS.indexOf(a.kind!) - KINDS.indexOf(b.kind!));
   const order: string[] = [];
   const ordered = new Set<string>();
+  const push = (line: string) => {
+    const key = line.toLowerCase();
+    if (!ok.has(key) || ordered.has(key)) return;
+    ordered.add(key);
+    order.push(allowed.find((row) => row.toLowerCase() === key) || line);
+  };
+  for (const note of out) push(note.line);
   const rawOrder = Array.isArray(body.order) ? body.order : [];
   for (const item of rawOrder) {
-    const line = String(item || "").replace(/\s+/g, " ").trim();
-    const key = line.toLowerCase();
-    if (!ok.has(key) || ordered.has(key)) continue;
-    ordered.add(key);
-    const exact = allowed.find((row) => row.toLowerCase() === key) || line;
-    order.push(exact);
+    push(String(item || "").replace(/\s+/g, " ").trim());
     if (order.length >= MAX_ORDER) break;
   }
   return { context, notes: out, order };

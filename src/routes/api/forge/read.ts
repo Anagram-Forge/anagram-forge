@@ -181,8 +181,10 @@ export const Route = createFileRoute("/api/forge/read")({
                 .map((item) => {
                   if (!item || typeof item !== "object") return null;
                   const line = cleanLine(String((item as { line?: unknown }).line || ""));
-                  const why = String((item as { why?: unknown }).why || "").replace(/\s+/g, " ").trim().slice(0, 240);
-                  return line && why ? { line, why } : null;
+                  const why = String((item as { why?: unknown }).why || "").replace(/\s+/g, " ").trim().slice(0, 280);
+                  const kind = String((item as { kind?: unknown }).kind || "").toLowerCase();
+                  const take = kind === "evidence" || kind === "theory" || kind === "wildcard" ? kind : undefined;
+                  return line && why ? { line, why, ...(take ? { kind: take } : {}) } : null;
                 })
                 .filter((item): item is ReadNote => !!item)
                 .slice(0, 3)
@@ -231,7 +233,7 @@ export const Route = createFileRoute("/api/forge/read")({
           return Response.json({ ok: false, reason: "Nothing to read yet." }, { status: 400 });
         }
 
-        const cacheKey = await digest({ source: source.toLowerCase(), kept, lines, about });
+        const cacheKey = await digest({ source: source.toLowerCase(), kept, lines, about, take: 2 });
         const cached = await cachedReading(cacheKey);
         if (cached) {
           return Response.json({
