@@ -72,26 +72,50 @@ async function complete(
         { role: "user", content: user },
       ],
     }),
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(50_000),
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     throw new Error(detail.slice(0, 180) || `xAI ${res.status}`);
   }
   const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
+    choices?: { message?: { content?: string | null; reasoning_content?: string | null } }[];
     usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
   };
+  const message = data.choices?.[0]?.message;
+  let text = message?.content || "";
+  if (!text.trim()) {
+    const thought = message?.reasoning_content || "";
+    const start = thought.indexOf("{");
+    const end = thought.lastIndexOf("}");
+    if (start >= 0 && end > start) text = thought.slice(start, end + 1);
+  }
   const prompt = Number(data.usage?.prompt_tokens) || 0;
   const completion = Number(data.usage?.completion_tokens) || 0;
   return {
-    text: data.choices?.[0]?.message?.content || "",
+    text,
     usage: {
       prompt,
       completion,
       total: Number(data.usage?.total_tokens) || prompt + completion,
     },
   };
+}
+
+function temperReason(err: unknown): string {
+  const msg = err instanceof Error ? err.message : "";
+  if (/aborted|timeout/i.test(msg)) return "Temper took too long.";
+  const start = msg.indexOf("{");
+  if (start >= 0) {
+    try {
+      const parsed = JSON.parse(msg.slice(start)) as { error?: { message?: string } | string };
+      const text = typeof parsed.error === "string" ? parsed.error : parsed.error?.message || "";
+      if (text) return text.replace(/\s+/g, " ").trim().slice(0, 180);
+    } catch {
+      /* keep the plain line */
+    }
+  }
+  return "Temper didn’t come back.";
 }
 
 async function mailFailures(n: number) {
@@ -210,7 +234,7 @@ export const Route = createFileRoute("/api/forge/read")({
           if (!(await roomFor(user.handle))) return Response.json({ ok: false, reason: LIMIT_LINE, left: 0 }, { status: 429 });
           try {
             const messages = followMessages({ source, about, notes, lines, question, earlier });
-            const done = await complete(apiKey, model, messages.system, messages.user, 220);
+            const done = await complete(apiKey, model, messages.system, messages.user, 2000);
             await noteCall(user.handle, done.usage);
             const reply = parseFollow(done.text);
             if (!reply) {
@@ -222,11 +246,7 @@ export const Route = createFileRoute("/api/forge/read")({
             return Response.json({ ok: true, reply, cached: false, ...room });
           } catch (err) {
             await failRead();
-            const msg = err instanceof Error ? err.message : "";
-            const reason = /model/i.test(msg)
-              ? "That model name was refused."
-              : "Temper didn’t come back.";
-            return Response.json({ ok: false, reason }, { status: 502 });
+            return Response.json({ ok: false, reason: temperReason(err) }, { status: 502 });
           }
         }
 
@@ -269,7 +289,7 @@ export const Route = createFileRoute("/api/forge/read")({
 
         try {
           const messages = readMessages({ source, kept, lines, origins, about });
-          const done = await complete(apiKey, model, messages.system, messages.user, 1400);
+          const done = await complete(apiKey, model, messages.system, messages.user, 4000);
           await noteCall(user.handle, done.usage);
           if (!done.text.trim()) {
             await failRead();
@@ -285,11 +305,7 @@ export const Route = createFileRoute("/api/forge/read")({
           return Response.json({ ok: true, ...reading, cached: false, ...room });
         } catch (err) {
           await failRead();
-          const msg = err instanceof Error ? err.message : "";
-          const reason = /model/i.test(msg)
-            ? "That model name was refused."
-            : "Temper didn’t come back.";
-          return Response.json({ ok: false, reason }, { status: 502 });
+          return Response.json({ ok: false, reason: temperReason(err) }, { status: 502 });
         }
       },
     },
