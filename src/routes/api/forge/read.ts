@@ -55,6 +55,7 @@ async function complete(
   system: string,
   user: string,
   max: number,
+  effort: "none" | "low" = "none",
 ): Promise<{ text: string; usage: TokenUse }> {
   const res = await fetch("https://api.x.ai/v1/chat/completions", {
     method: "POST",
@@ -65,7 +66,7 @@ async function complete(
     body: JSON.stringify({
       model,
       temperature: 0.2,
-      reasoning_effort: "none",
+      reasoning_effort: effort,
       max_tokens: max,
       messages: [
         { role: "system", content: system },
@@ -176,6 +177,7 @@ export const Route = createFileRoute("/api/forge/read")({
           question?: unknown;
           notes?: unknown;
           earlier?: unknown;
+          deeper?: unknown;
         };
         try {
           body = (await request.json()) as typeof body;
@@ -199,6 +201,7 @@ export const Route = createFileRoute("/api/forge/read")({
         }
         const model = MODEL;
         const question = String(body.question || "").replace(/\s+/g, " ").trim().slice(0, 240);
+        const deeper = body.deeper === true && !question;
 
         if (question) {
           const notes = Array.isArray(body.notes)
@@ -254,7 +257,7 @@ export const Route = createFileRoute("/api/forge/read")({
           return Response.json({ ok: false, reason: "Nothing to read yet." }, { status: 400 });
         }
 
-        const cacheKey = await digest({ source: source.toLowerCase(), kept, lines, about, model });
+        const cacheKey = await digest({ source: source.toLowerCase(), kept, lines, about, model, effort: deeper ? "low" : "none" });
         const cached = await cachedReading(cacheKey);
         if (cached) {
           return Response.json({
@@ -289,7 +292,7 @@ export const Route = createFileRoute("/api/forge/read")({
 
         try {
           const messages = readMessages({ source, kept, lines, origins, about });
-          const done = await complete(apiKey, model, messages.system, messages.user, 1400);
+          const done = await complete(apiKey, model, messages.system, messages.user, deeper ? 4000 : 1400, deeper ? "low" : "none");
           await noteCall(user.handle, done.usage);
           if (!done.text.trim()) {
             await failRead();

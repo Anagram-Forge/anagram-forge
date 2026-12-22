@@ -35,6 +35,8 @@ export function ReadWhy({
   const [question, setQuestion] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pass, setPass] = useState<"fast" | "hard">("fast");
+  const [deep, setDeep] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
   const askedLines = useRef<string | null>(null);
 
@@ -46,6 +48,7 @@ export function ReadWhy({
     setContext("");
     setNotes(null);
     setThread([]);
+    setDeep(false);
     setErr(null);
     onRanked([]);
     onNoted([]);
@@ -67,17 +70,18 @@ export function ReadWhy({
     };
   }, [signedIn]);
 
-  async function ask() {
-    const fresh = onRock?.();
+  async function ask(harder = false) {
+    const fresh = harder ? undefined : onRock?.();
     const askLines = fresh && fresh.length ? fresh : lines;
     askedLines.current = askLines.join("\n");
+    setPass(harder ? "hard" : "fast");
     setBusy(true);
     setErr(null);
     try {
       const res = await fetch("/api/forge/read", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ source, kept: fresh ? [] : kept, lines: askLines, about }),
+        body: JSON.stringify({ source, kept: harder || fresh ? [] : kept, lines: askLines, about, deeper: harder }),
       });
       const data = (await res.json()) as {
         ok?: boolean;
@@ -96,6 +100,7 @@ export function ReadWhy({
       setNotes(data.notes || []);
       setContext(data.context || "");
       setThread([]);
+      setDeep(harder);
       onRanked(data.order || []);
       onNoted(data.notes || []);
       if (data.unlimited) setLeft(null);
@@ -199,6 +204,21 @@ export function ReadWhy({
               {notes.length > 0 ? (
                 <p className="mt-4 text-sm text-muted">Those lines are pulled up below. The rest stay by how well they read.</p>
               ) : null}
+              {!deep && !shut ? (
+                <div className="mt-5">
+                  <button
+                    type="button"
+                    onClick={() => void ask(true)}
+                    disabled={busy}
+                    className="h-10 rounded-md border border-border bg-raised px-3 text-sm text-fg disabled:opacity-40"
+                  >
+                    {busy && pass === "hard" ? "Thinking…" : "Think harder"}
+                  </button>
+                  <p className="mt-2 text-xs text-subtle">
+                    {left !== null ? "Uses one of today’s 12. It takes longer." : "Same lines, a closer look. It takes longer."}
+                  </p>
+                </div>
+              ) : null}
               {thread.map((turn, i) => (
                 <div key={`${i}-${turn.q}`} className="mt-4">
                   <p className="text-sm text-fg">{turn.q}</p>
@@ -233,9 +253,9 @@ export function ReadWhy({
             </>
           )}
           {left !== null && !shut ? <p className="mt-3 text-xs text-subtle">{left} left today</p> : null}
-          {busy ? (
+          {busy && pass === "hard" ? (
             <div className="mt-4" role="status">
-              <p className="text-xs text-subtle">Still open. The answer arrives all at once.</p>
+              <p className="text-xs text-subtle">Thinking. This one takes longer.</p>
               <div className="temper-wait mt-2" />
             </div>
           ) : null}
