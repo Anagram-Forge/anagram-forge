@@ -65,6 +65,7 @@ async function complete(
     body: JSON.stringify({
       model,
       temperature: 0.2,
+      reasoning_effort: "none",
       max_tokens: max,
       messages: [
         { role: "system", content: system },
@@ -233,7 +234,7 @@ export const Route = createFileRoute("/api/forge/read")({
           if (!(await roomFor(user.handle))) return Response.json({ ok: false, reason: LIMIT_LINE, left: 0 }, { status: 429 });
           try {
             const messages = followMessages({ source, about, notes, lines, question, earlier });
-            const done = await complete(apiKey, model, messages.system, messages.user, 2000);
+            const done = await complete(apiKey, model, messages.system, messages.user, 400);
             await noteCall(user.handle, done.usage);
             const reply = parseFollow(done.text);
             if (!reply) {
@@ -288,7 +289,7 @@ export const Route = createFileRoute("/api/forge/read")({
 
         try {
           const messages = readMessages({ source, kept, lines, origins, about });
-          const done = await complete(apiKey, model, messages.system, messages.user, 4000);
+          const done = await complete(apiKey, model, messages.system, messages.user, 1400);
           await noteCall(user.handle, done.usage);
           if (!done.text.trim()) {
             await failRead();
