@@ -24,7 +24,7 @@ import {
 } from "@/lib/read-store";
 import { envGet } from "@/lib/turnstile";
 
-const MODEL = "grok-4.7";
+const MODEL = "grok-4.3";
 
 function cookieOf(request: Request): string | null {
   const raw = request.headers.get("cookie") || "";
@@ -65,7 +65,6 @@ async function complete(
     body: JSON.stringify({
       model,
       temperature: 0.2,
-      reasoning_effort: "low",
       max_tokens: max,
       messages: [
         { role: "system", content: system },
