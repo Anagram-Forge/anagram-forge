@@ -233,6 +233,12 @@ export function ReadWhy({
             </>
           )}
           {left !== null && !shut ? <p className="mt-3 text-xs text-subtle">{left} left today</p> : null}
+          {busy ? (
+            <div className="mt-4" role="status">
+              <p className="text-xs text-subtle">Still open. The answer arrives all at once.</p>
+              <div className="temper-wait mt-2" />
+            </div>
+          ) : null}
           {err ? <p className="mt-2 text-sm text-muted">{err}</p> : null}
         </>
       )}

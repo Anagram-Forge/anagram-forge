@@ -235,3 +235,38 @@ html.easy-read body {
 .clerk-confetti {
   animation: clerk-confetti 0.5s ease-out forwards;
 }
+
+.temper-wait {
+  position: relative;
+  height: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--color-gold) 18%, transparent);
+}
+
+.temper-wait::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: 35%;
+  background: var(--color-gold);
+  animation: temper-wait 1.6s ease-in-out infinite;
+}
+
+@keyframes temper-wait {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .temper-wait::after {
+    animation: none;
+    width: 100%;
+    opacity: 0.7;
+  }
+}
